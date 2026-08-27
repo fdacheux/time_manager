@@ -1,0 +1,6 @@
+{
+  "name": "Daily Time Manager",
+  "description": "Smart daily task organizer with drag-and-drop prioritization, automated routines, calendar sync, alerts, sharing, and lifestyle balance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
