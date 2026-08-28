@@ -14,7 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { Task, TaskCategory, PriorityLevel, TaskAlert, AlertChannel } from '../types';
-import { CATEGORY_INFO, PRIORITY_INFO, formatMinutes } from '../utils/helpers';
+import { CATEGORY_INFO, PRIORITY_INFO, formatMinutes, sanitizeInput, isValidEmail, isValidPhone } from '../utils/helpers';
 
 interface TaskModalProps {
   isOpen: boolean;
@@ -112,29 +112,58 @@ export const TaskModal: React.FC<TaskModalProps> = ({
     }));
   };
 
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    setErrorMessage(null);
+
+    const cleanTitle = sanitizeInput(title, 120);
+    if (!cleanTitle) {
+      setErrorMessage('Task title cannot be empty.');
+      return;
+    }
+
+    const cleanDesc = sanitizeInput(description, 1000);
+    const cleanAssigneeName = sanitizeInput(assigneeName, 60) || 'You';
+    const cleanAssigneeEmail = sanitizeInput(assigneeEmail, 100) || userEmail;
+
+    if (cleanAssigneeEmail && !isValidEmail(cleanAssigneeEmail)) {
+      setErrorMessage('Please provide a valid assignee email address.');
+      return;
+    }
+
+    // Validate alert emails and phone numbers
+    for (const alert of alerts) {
+      if (alert.channel === 'email' && alert.recipientEmail && !isValidEmail(alert.recipientEmail)) {
+        setErrorMessage(`Invalid email format for alert: ${alert.recipientEmail}`);
+        return;
+      }
+      if (alert.channel === 'phone' && alert.recipientPhone && !isValidPhone(alert.recipientPhone)) {
+        setErrorMessage(`Invalid phone format for alert: ${alert.recipientPhone}`);
+        return;
+      }
+    }
 
     const task: Task = {
       id: taskToEdit ? taskToEdit.id : `task-${Date.now()}`,
-      title: title.trim(),
-      description: description.trim() || undefined,
+      title: cleanTitle,
+      description: cleanDesc || undefined,
       category,
-      estimatedMinutes,
+      estimatedMinutes: Math.min(Math.max(5, estimatedMinutes), 480),
       actualMinutesSpent: taskToEdit ? taskToEdit.actualMinutesSpent : 0,
       priority,
       completed: taskToEdit ? taskToEdit.completed : false,
-      scheduledTime,
+      scheduledTime: scheduledTime || '09:00',
       date: taskToEdit ? taskToEdit.date : currentDate,
       orderIndex: taskToEdit ? taskToEdit.orderIndex : Date.now(),
       routineId: taskToEdit ? taskToEdit.routineId : undefined,
       alerts,
       assignee: {
-        name: assigneeName.trim() || 'You',
-        email: assigneeEmail.trim() || userEmail,
-        avatarColor: assigneeName.toLowerCase() === 'you' ? '#10b981' : '#3b82f6',
-        isSelf: assigneeName.toLowerCase() === 'you' || assigneeEmail === userEmail,
+        name: cleanAssigneeName,
+        email: cleanAssigneeEmail,
+        avatarColor: cleanAssigneeName.toLowerCase() === 'you' ? '#10b981' : '#3b82f6',
+        isSelf: cleanAssigneeName.toLowerCase() === 'you' || cleanAssigneeEmail === userEmail,
       }
     };
 
@@ -206,17 +235,30 @@ export const TaskModal: React.FC<TaskModalProps> = ({
         {/* Content Form */}
         <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
           
+          {errorMessage && (
+            <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
           {activeTab === 'details' ? (
             <>
               {/* Title */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Task Title *
-                </label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Task Title *
+                  </label>
+                  <span className="text-[10px] text-slate-400">
+                    {title.length}/120
+                  </span>
+                </div>
                 <input
                   id="input-modal-title"
                   type="text"
                   required
+                  maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Deep clean kitchen stove & counters, 20m Morning Yoga, Plan weekly menu"

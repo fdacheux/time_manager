@@ -18,7 +18,7 @@ import {
   X
 } from 'lucide-react';
 import { Routine, RoutineInterval, TaskCategory, PriorityLevel } from '../types';
-import { CATEGORY_INFO, PRIORITY_INFO, formatMinutes, playNotificationSound } from '../utils/helpers';
+import { CATEGORY_INFO, PRIORITY_INFO, formatMinutes, playNotificationSound, sanitizeInput } from '../utils/helpers';
 
 interface RoutinesManagerProps {
   routines: Routine[];
@@ -88,31 +88,34 @@ export const RoutinesManager: React.FC<RoutinesManagerProps> = ({
 
   const handleSaveRoutine = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    const cleanTitle = sanitizeInput(title, 120);
+    if (!cleanTitle) return;
+
+    const cleanDesc = sanitizeInput(description, 500);
 
     if (routineToEdit) {
       const updated = routines.map(r => r.id === routineToEdit.id ? {
         ...r,
-        title: title.trim(),
-        description: description.trim() || undefined,
+        title: cleanTitle,
+        description: cleanDesc || undefined,
         category,
-        defaultEstimatedMinutes,
+        defaultEstimatedMinutes: Math.min(Math.max(5, defaultEstimatedMinutes), 480),
         priority,
         recurringInterval,
-        scheduledTime,
+        scheduledTime: scheduledTime || '09:00',
         autoAdd,
       } : r);
       onUpdateRoutines(updated);
     } else {
       const newRoutine: Routine = {
         id: `routine-${Date.now()}`,
-        title: title.trim(),
-        description: description.trim() || undefined,
+        title: cleanTitle,
+        description: cleanDesc || undefined,
         category,
-        defaultEstimatedMinutes,
+        defaultEstimatedMinutes: Math.min(Math.max(5, defaultEstimatedMinutes), 480),
         priority,
         recurringInterval,
-        scheduledTime,
+        scheduledTime: scheduledTime || '09:00',
         active: true,
         autoAdd,
         alerts: [
@@ -346,6 +349,7 @@ export const RoutinesManager: React.FC<RoutinesManagerProps> = ({
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Morning 10m Stretching & Water, Kitchen Surface Wipe, 20m Evening Walk"
@@ -469,6 +473,7 @@ export const RoutinesManager: React.FC<RoutinesManagerProps> = ({
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={500}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="Key steps or reminder notes..."

@@ -14,7 +14,7 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { Task } from '../types';
-import { downloadCalendarIcs, getGoogleCalendarUrl, formatMinutes, CATEGORY_INFO } from '../utils/helpers';
+import { downloadCalendarIcs, getGoogleCalendarUrl, formatMinutes, CATEGORY_INFO, sanitizeForCsv } from '../utils/helpers';
 
 interface CalendarSyncModalProps {
   isOpen: boolean;
@@ -61,14 +61,14 @@ export const CalendarSyncModal: React.FC<CalendarSyncModalProps> = ({
   const handleExportCsv = () => {
     const headers = ['Title', 'Category', 'Priority', 'ScheduledTime', 'EstimatedMinutes', 'ActualMinutes', 'Completed', 'Assignee'];
     const rows = tasks.map(t => [
-      `"${t.title.replace(/"/g, '""')}"`,
-      t.category,
-      t.priority,
-      t.scheduledTime || '',
-      t.estimatedMinutes,
-      t.actualMinutesSpent,
-      t.completed ? 'Yes' : 'No',
-      `"${(t.assignee?.name || 'You').replace(/"/g, '""')}"`
+      sanitizeForCsv(t.title),
+      sanitizeForCsv(t.category),
+      sanitizeForCsv(t.priority),
+      sanitizeForCsv(t.scheduledTime || ''),
+      sanitizeForCsv(t.estimatedMinutes),
+      sanitizeForCsv(t.actualMinutesSpent),
+      sanitizeForCsv(t.completed ? 'Yes' : 'No'),
+      sanitizeForCsv(t.assignee?.name || 'You')
     ]);
     const csvContent = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

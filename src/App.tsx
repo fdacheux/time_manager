@@ -13,7 +13,9 @@ import {
   INITIAL_ROUTINES, 
   getInitialTasksForToday, 
   playNotificationSound, 
-  sendBrowserNotification 
+  sendBrowserNotification,
+  safeLocalStorageGet,
+  safeLocalStorageSet
 } from './utils/helpers';
 import { Header } from './components/Header';
 import { TaskPlanner } from './components/TaskPlanner';
@@ -37,94 +39,70 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<'planner' | 'routines' | 'analytics' | 'alerts' | 'share'>('planner');
 
-  // Stored Data State
+  // Stored Data State with resilient schema validation
   const [tasksByDate, setTasksByDate] = useState<Record<string, Task[]>>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dtm_tasks_v1');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {
-          // fallback
-        }
-      }
-    }
     const today = getTodayString();
-    return {
-      [today]: getInitialTasksForToday(today),
-    };
+    return safeLocalStorageGet<Record<string, Task[]>>(
+      'dtm_tasks_v1',
+      { [today]: getInitialTasksForToday(today) },
+      (parsed) => typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+    );
   });
 
   const [routines, setRoutines] = useState<Routine[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dtm_routines_v1');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return INITIAL_ROUTINES;
+    return safeLocalStorageGet<Routine[]>(
+      'dtm_routines_v1',
+      INITIAL_ROUTINES,
+      (parsed) => Array.isArray(parsed)
+    );
   });
 
   const [settings, setSettings] = useState<DailyGoalSettings>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dtm_settings_v1');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return INITIAL_SETTINGS;
+    return safeLocalStorageGet<DailyGoalSettings>(
+      'dtm_settings_v1',
+      INITIAL_SETTINGS,
+      (parsed) => typeof parsed === 'object' && parsed !== null && 'targetWorkHours' in parsed
+    );
   });
 
   const [sentAlertLogs, setSentAlertLogs] = useState<SentAlertNotification[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dtm_alert_logs_v1');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return [
-      {
-        id: 'log-seed-1',
-        taskId: 'task-1',
-        taskTitle: 'Morning Mindful Start & Hydration',
-        channel: 'browser',
-        recipient: 'Local Device',
-        scheduledTime: '07:45',
-        sentAt: new Date(Date.now() - 3600000).toISOString(),
-        message: 'Reminder: Morning Mindful Start & Hydration is starting now.',
-        status: 'delivered'
-      }
-    ];
+    return safeLocalStorageGet<SentAlertNotification[]>(
+      'dtm_alert_logs_v1',
+      [
+        {
+          id: 'log-seed-1',
+          taskId: 'task-1',
+          taskTitle: 'Morning Mindful Start & Hydration',
+          channel: 'browser',
+          recipient: 'Local Device',
+          scheduledTime: '07:45',
+          sentAt: new Date(Date.now() - 3600000).toISOString(),
+          message: 'Reminder: Morning Mindful Start & Hydration is starting now.',
+          status: 'delivered'
+        }
+      ],
+      (parsed) => Array.isArray(parsed)
+    );
   });
 
   const [invitations, setInvitations] = useState<ShareInvitation[]>(() => {
-    if (typeof window !== 'undefined') {
-      const saved = localStorage.getItem('dtm_invitations_v1');
-      if (saved) {
-        try {
-          return JSON.parse(saved);
-        } catch {}
-      }
-    }
-    return [
-      {
-        id: 'inv-seed-1',
-        taskTitle: 'Living Room Clutter Clear & Laundry Fold',
-        scheduleDate: getTodayString(),
-        recipientEmail: 'alex.partner@gmail.com',
-        recipientName: 'Alex M.',
-        role: 'assignee',
-        inviteCode: 'DTM-948A',
-        status: 'pending',
-        sentAt: new Date(Date.now() - 7200000).toISOString()
-      }
-    ];
+    return safeLocalStorageGet<ShareInvitation[]>(
+      'dtm_invitations_v1',
+      [
+        {
+          id: 'inv-seed-1',
+          taskTitle: 'Living Room Clutter Clear & Laundry Fold',
+          scheduleDate: getTodayString(),
+          recipientEmail: 'alex.partner@gmail.com',
+          recipientName: 'Alex M.',
+          role: 'assignee',
+          inviteCode: 'DTM-948A',
+          status: 'pending',
+          sentAt: new Date(Date.now() - 7200000).toISOString()
+        }
+      ],
+      (parsed) => Array.isArray(parsed)
+    );
   });
 
   // Modal States
@@ -143,28 +121,28 @@ export default function App() {
     } else {
       document.documentElement.classList.remove('dark');
     }
-    localStorage.setItem('dtm_dark_mode', String(isDarkMode));
+    safeLocalStorageSet('dtm_dark_mode', isDarkMode);
   }, [isDarkMode]);
 
-  // Persist storage
+  // Persist storage defensively
   useEffect(() => {
-    localStorage.setItem('dtm_tasks_v1', JSON.stringify(tasksByDate));
+    safeLocalStorageSet('dtm_tasks_v1', tasksByDate);
   }, [tasksByDate]);
 
   useEffect(() => {
-    localStorage.setItem('dtm_routines_v1', JSON.stringify(routines));
+    safeLocalStorageSet('dtm_routines_v1', routines);
   }, [routines]);
 
   useEffect(() => {
-    localStorage.setItem('dtm_settings_v1', JSON.stringify(settings));
+    safeLocalStorageSet('dtm_settings_v1', settings);
   }, [settings]);
 
   useEffect(() => {
-    localStorage.setItem('dtm_alert_logs_v1', JSON.stringify(sentAlertLogs));
+    safeLocalStorageSet('dtm_alert_logs_v1', sentAlertLogs);
   }, [sentAlertLogs]);
 
   useEffect(() => {
-    localStorage.setItem('dtm_invitations_v1', JSON.stringify(invitations));
+    safeLocalStorageSet('dtm_invitations_v1', invitations);
   }, [invitations]);
 
   // Current date's tasks

@@ -1,5 +1,94 @@
 import { Task, Routine, TaskCategory, PriorityLevel, DailyGoalSettings, ShareInvitation } from '../types';
 
+/**
+ * ANSSI & OWASP Web Security Utility Functions
+ */
+
+/**
+ * Sanitizes text to strictly neutralize CSV / Spreadsheet Formula Injection (CWE-1236).
+ * Prepends risky leading characters (=, +, -, @, tab, CR) with a single quote '
+ * and escapes double quotes.
+ */
+export function sanitizeForCsv(value: unknown): string {
+  if (value === null || value === undefined) return '""';
+  let str = String(value);
+  // Strip control characters (ASCII 0-8, 11-12, 14-31)
+  str = str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+  const trimmed = str.trim();
+  
+  // Check if string starts with formula trigger characters
+  if (/^[=+\-@\t\r]/.test(trimmed)) {
+    return `"'${trimmed.replace(/"/g, '""')}"`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Sanitizes input strings by stripping null bytes/control chars and enforcing length bounds.
+ */
+export function sanitizeInput(value: string, maxLength: number = 250): string {
+  if (!value) return '';
+  return value
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+    .trim()
+    .slice(0, maxLength);
+}
+
+/**
+ * Validates email format according to standard RFC patterns.
+ */
+export function isValidEmail(email: string): boolean {
+  if (!email || email.length > 254) return false;
+  const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/;
+  return emailRegex.test(email.trim());
+}
+
+/**
+ * Validates phone numbers (E.164 or common international formats).
+ */
+export function isValidPhone(phone: string): boolean {
+  if (!phone) return true; // Optional
+  const clean = phone.trim();
+  if (clean.length > 30) return false;
+  const phoneRegex = /^[+]?[(]?[0-9]{1,4}[)]?[-\s./0-9]*$/;
+  return phoneRegex.test(clean);
+}
+
+/**
+ * Safe local storage reader with type/schema fallback and defense against corrupted data.
+ */
+export function safeLocalStorageGet<T>(key: string, fallback: T, validator?: (parsed: unknown) => boolean): T {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const item = localStorage.getItem(key);
+    if (!item) return fallback;
+    const parsed = JSON.parse(item);
+    if (validator && !validator(parsed)) {
+      console.warn(`[Security] Data validation failed for localStorage key "${key}". Using safe fallback.`);
+      return fallback;
+    }
+    return parsed as T;
+  } catch (err) {
+    console.error(`[Security] Error reading localStorage key "${key}":`, err);
+    return fallback;
+  }
+}
+
+/**
+ * Safe local storage writer with quota protection and error handling.
+ */
+export function safeLocalStorageSet(key: string, value: unknown): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const serialized = JSON.stringify(value);
+    localStorage.setItem(key, serialized);
+    return true;
+  } catch (err) {
+    console.error(`[Security] Storage quota exceeded or write failed for key "${key}":`, err);
+    return false;
+  }
+}
+
 export const CATEGORY_INFO: Record<TaskCategory, { label: string; color: string; bg: string; darkBg: string; text: string; icon: string }> = {
   wellness: { label: 'Wellness & Health', color: '#10b981', bg: 'bg-emerald-100/90 text-[#161622] border-emerald-300/80 font-semibold', darkBg: 'dark:bg-emerald-950/80 dark:text-emerald-200 dark:border-emerald-700', text: 'text-emerald-700 dark:text-emerald-400', icon: 'Heart' },
   home: { label: 'Home Organization', color: '#3b82f6', bg: 'bg-blue-100/90 text-[#161622] border-blue-300/80 font-semibold', darkBg: 'dark:bg-blue-950/80 dark:text-blue-200 dark:border-blue-700', text: 'text-blue-700 dark:text-blue-400', icon: 'Home' },
@@ -96,6 +185,16 @@ export function sendBrowserNotification(title: string, body: string) {
   }
 }
 
+// Escape iCalendar special characters (RFC 5545)
+function escapeIcsText(str: string): string {
+  if (!str) return '';
+  return str
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\r\n|\n|\r/g, '\\n');
+}
+
 // Generate RFC 5545 iCalendar standard string (.ics)
 export function generateIcsFileContent(tasks: Task[], dateStr: string): string {
   const cleanDate = dateStr.replace(/-/g, '');
@@ -116,8 +215,10 @@ export function generateIcsFileContent(tasks: Task[], dateStr: string): string {
     const dtStart = `${cleanDate}T${startHour}${startMin}00`;
     const dtEnd = `${cleanDate}T${endHour}${endMin}00`;
     const uid = `task-${task.id}-${cleanDate}@daily-time-manager.local`;
-    const summary = `${task.priority === 'urgent' ? '🔴 ' : ''}${task.title}`;
-    const description = `Daily Time Manager Task\\nCategory: ${CATEGORY_INFO[task.category]?.label || task.category}\\nPriority: ${task.priority.toUpperCase()}\\nEstimated: ${task.estimatedMinutes} min\\n${task.description || ''}`;
+    const summary = escapeIcsText(`${task.priority === 'urgent' ? '🔴 ' : ''}${task.title}`);
+    const categoryLabel = CATEGORY_INFO[task.category]?.label || task.category;
+    const rawDescription = `Daily Time Manager Task\nCategory: ${categoryLabel}\nPriority: ${task.priority.toUpperCase()}\nEstimated: ${task.estimatedMinutes} min\n${task.description || ''}`;
+    const description = escapeIcsText(rawDescription);
 
     return [
       'BEGIN:VEVENT',
@@ -131,7 +232,7 @@ export function generateIcsFileContent(tasks: Task[], dateStr: string): string {
       'BEGIN:VALARM',
       'TRIGGER:-PT15M',
       'ACTION:DISPLAY',
-      `DESCRIPTION:Reminder: ${task.title}`,
+      `DESCRIPTION:${escapeIcsText(`Reminder: ${task.title}`)}`,
       'END:VALARM',
       'END:VEVENT'
     ].join('\r\n');

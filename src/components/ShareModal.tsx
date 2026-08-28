@@ -13,10 +13,11 @@ import {
   CheckCircle2,
   Users,
   Shield,
-  QrCode
+  QrCode,
+  AlertCircle
 } from 'lucide-react';
 import { Task, ShareInvitation } from '../types';
-import { formatMinutes } from '../utils/helpers';
+import { formatMinutes, sanitizeInput, isValidEmail, isValidPhone } from '../utils/helpers';
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   const [shareScope, setShareScope] = useState<'single' | 'all'>(selectedTask ? 'single' : 'all');
   const [copiedLink, setCopiedLink] = useState(false);
   const [successToast, setSuccessToast] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -52,17 +54,37 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!recipientEmail.trim() && !recipientPhone.trim()) return;
+    setErrorMessage(null);
+
+    const cleanEmail = sanitizeInput(recipientEmail, 100);
+    const cleanPhone = sanitizeInput(recipientPhone, 30);
+    const cleanName = sanitizeInput(recipientName, 60);
+    const cleanMsg = sanitizeInput(message, 500);
+
+    if (!cleanEmail && !cleanPhone) {
+      setErrorMessage('Please provide at least an email address or a phone number.');
+      return;
+    }
+
+    if (cleanEmail && !isValidEmail(cleanEmail)) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+
+    if (cleanPhone && !isValidPhone(cleanPhone)) {
+      setErrorMessage('Please enter a valid phone number format.');
+      return;
+    }
 
     const newInvite: ShareInvitation = {
       id: `invite-${Date.now()}`,
       taskId: shareScope === 'single' && selectedTask ? selectedTask.id : undefined,
       taskTitle: shareScope === 'single' && selectedTask ? selectedTask.title : `Daily Schedule (${tasks.length} tasks)`,
       scheduleDate: currentDate,
-      recipientEmail: recipientEmail.trim(),
-      recipientPhone: recipientPhone.trim() || undefined,
-      recipientName: recipientName.trim() || recipientEmail.split('@')[0] || 'Friend',
-      message: message.trim() || undefined,
+      recipientEmail: cleanEmail,
+      recipientPhone: cleanPhone || undefined,
+      recipientName: cleanName || cleanEmail.split('@')[0] || 'Friend',
+      message: cleanMsg || undefined,
       role,
       inviteCode: Math.random().toString(36).substring(2, 8).toUpperCase(),
       status: 'pending',
@@ -70,7 +92,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     };
 
     onSendInvitation(newInvite);
-    setSuccessToast(`Invitation & reminder sent to ${recipientName || recipientEmail || recipientPhone}!`);
+    setSuccessToast(`Invitation & reminder sent to ${newInvite.recipientName}!`);
     setRecipientEmail('');
     setRecipientPhone('');
     setRecipientName('');
@@ -124,6 +146,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           <div className="m-4 mb-0 p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 text-xs font-semibold text-emerald-900 dark:text-emerald-200 flex items-center gap-2 backdrop-blur-xs">
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             <span>{successToast}</span>
+          </div>
+        )}
+
+        {/* Error Toast */}
+        {errorMessage && (
+          <div className="m-4 mb-0 p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/25 text-xs font-semibold text-rose-900 dark:text-rose-200 flex items-center gap-2 backdrop-blur-xs">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{errorMessage}</span>
           </div>
         )}
 
@@ -198,6 +228,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  maxLength={60}
                   value={recipientName}
                   onChange={(e) => setRecipientName(e.target.value)}
                   placeholder="e.g. Alex, Sarah, Partner"
@@ -230,6 +261,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   <Mail className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="email"
+                    maxLength={100}
                     value={recipientEmail}
                     onChange={(e) => setRecipientEmail(e.target.value)}
                     placeholder="alex.partner@gmail.com"
@@ -246,6 +278,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   <Smartphone className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                   <input
                     type="tel"
+                    maxLength={30}
                     value={recipientPhone}
                     onChange={(e) => setRecipientPhone(e.target.value)}
                     placeholder="+1 (555) 019-2831"
@@ -261,6 +294,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
               </label>
               <textarea
                 rows={2}
+                maxLength={500}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="e.g. Could you help complete this chore before dinner? Thank you so much!"
